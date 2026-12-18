@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 
-[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://oxdurgeshxo-marketmatch-ai-app-y8ysbm.streamlit.app/)
+[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://marketmatch-ai.durgeshdsinha.workers.dev/)
 ![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
 ![Scikit-Learn](https://img.shields.io/badge/ML-Scikit--Learn-F7931E?logo=scikit-learn&logoColor=white)
 ![Plotly 3D](https://img.shields.io/badge/Visualization-Plotly%203D-3F4F75?logo=plotly&logoColor=white)
@@ -17,7 +17,7 @@
 ---
 
 ## 🌐 Live Interactive Studio
-👉 **[Open MarketMatch-AI Dashboard](https://oxdurgeshxo-marketmatch-ai-app-y8ysbm.streamlit.app/)**
+👉 **[Open MarketMatch-AI Dashboard](https://marketmatch-ai.durgeshdsinha.workers.dev/)**
 
 <p align="center">
   <img src="outputs/RFM_Customer_Segments_3D.png" alt="MarketMatch-AI 3D Customer Segmentation" width="85%" />
