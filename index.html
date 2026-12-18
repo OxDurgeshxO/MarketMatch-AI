@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MarketMatch-AI</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@stlite/browser@1.14.0/build/stlite.css">
+<style>body{margin:0;background:#0f172a;color:#f8fafc;font-family:system-ui,sans-serif}#boot{padding:3rem 1.5rem;text-align:center}</style>
+</head>
+<body>
+<!-- Static Cloudflare Pages build: runs app.py in the browser with stlite (Pyodide). Streamlit Cloud ignores this file. -->
+<div id="root"><p id="boot">Loading MarketMatch-AI: starting Python in your browser. The first visit takes about 30 seconds.</p></div>
+<script type="module">
+import { mount } from "https://cdn.jsdelivr.net/npm/@stlite/browser@1.14.0/build/stlite.js";
+mount({
+  requirements: ["pandas","numpy","scikit-learn","plotly","joblib"],
+  entrypoint: "app.py",
+  streamlitConfig: {"theme.primaryColor":"#38bdf8","theme.backgroundColor":"#0f172a","theme.secondaryBackgroundColor":"#1e293b","theme.textColor":"#f8fafc","theme.font":"sans serif"},
+  files: {
+    "app.py": {
+      "url": "./app.py"
+    },
+    "data/ecommerce_rfm_customers.csv": {
+      "url": "./data/ecommerce_rfm_customers.csv"
+    },
+    "data/mall_customers_legacy.csv": {
+      "url": "./data/mall_customers_legacy.csv"
+    },
+    "outputs/Cluster_Business_Summary.csv": {
+      "url": "./outputs/Cluster_Business_Summary.csv"
+    },
+    "outputs/DBSCAN_Clusters.png": {
+      "url": "./outputs/DBSCAN_Clusters.png"
+    },
+    "outputs/Ecommerce_Customers_Segmented.csv": {
+      "url": "./outputs/Ecommerce_Customers_Segmented.csv"
+    },
+    "outputs/Elbow_Method.png": {
+      "url": "./outputs/Elbow_Method.png"
+    },
+    "outputs/KMeans_Customer_Segments_2D.png": {
+      "url": "./outputs/KMeans_Customer_Segments_2D.png"
+    },
+    "outputs/KMeans_Customer_Segments_3D.png": {
+      "url": "./outputs/KMeans_Customer_Segments_3D.png"
+    },
+    "outputs/Mall_Customer_Cluster_Summary.csv": {
+      "url": "./outputs/Mall_Customer_Cluster_Summary.csv"
+    },
+    "outputs/Mall_Customers_Segmented_Output.csv": {
+      "url": "./outputs/Mall_Customers_Segmented_Output.csv"
+    },
+    "outputs/RFM_Customer_Segments_3D.png": {
+      "url": "./outputs/RFM_Customer_Segments_3D.png"
+    },
+    "outputs/Silhouette_Score.png": {
+      "url": "./outputs/Silhouette_Score.png"
+    }
+  }
+}, document.getElementById("root"));
+</script>
+</body>
+</html>
