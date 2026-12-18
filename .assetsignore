@@ -1,0 +1,7 @@
+# Allowlist: upload only the files index.html loads.
+/*
+!/index.html
+!/app.py
+!/data
+!/outputs
+/outputs/MarketMatch_Dashboard.html
