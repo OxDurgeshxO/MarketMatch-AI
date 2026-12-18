@@ -148,6 +148,19 @@ MarketMatch-AI/
 
 ---
 
+## 📚 Dataset Attribution & Provenance
+
+MarketMatch-AI bundles two self-contained datasets under `data/`:
+
+| Dataset | Records & Schema | Provenance & Notes |
+| :--- | :--- | :--- |
+| **`data/ecommerce_rfm_customers.csv`** | 4,000 rows, 8 columns (`CustomerID`, `Recency`, `Frequency`, `Monetary`, `AOV`, `TenureDays`, `TopCategory`, `GroundTruthPersona`) | **Synthetic e-commerce RFM dataset** created for this project (`CustomerID` `1001`–`5000`, `AOV = round(Monetary / Frequency, 2)`), balanced across 5 behavioral personas (`Loyal Regulars`: 1,000; `At Risk (Needs Attention)`: 900; `Promising New`: 800; `Hibernating / Lost`: 700; `Champions (Whales)`: 600) and 5 retail categories. |
+| **`data/mall_customers_legacy.csv`** | 200 rows, 5 columns (`CustomerID`, `Genre`, `Age`, `Annual Income (k$)`, `Spending Score (1-100)`) | **Synthetic benchmark dataset** originally generated as `Mall_Customers_Synthetic_Generated.csv` (`random_state=42`) by the initial repository pipeline to mirror the 5-cluster structure and schema of the classic Mall Customers benchmark ([Kaggle reference](https://www.kaggle.com/datasets/samanthajones0492/mall-customers-csv)), rather than redistributed raw third-party records. |
+
+Both bundled CSVs are synthetic demonstration datasets intended for educational, benchmarking, and portfolio analytics use.
+
+---
+
 ## 👤 Author
 **Durgesh**  
 GitHub: [@OxDurgeshxO](https://github.com/OxDurgeshxO)
