@@ -24,5 +24,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install pytest
+      # Bug-catching rules only (syntax errors, undefined names); style rules are off.
+      - name: Lint with Ruff
+        run: |
+          pip install ruff==0.17.8
+          ruff check . --select E9,F --ignore F401,F541,F841
       - name: Run Pytest
         run: pytest tests/ -v
