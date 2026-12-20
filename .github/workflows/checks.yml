@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   checks:
-    uses: OxDurgeshxO/.github/.github/workflows/reusable-checks.yml@fbcfdc9e4a936b4696854096fc14316c6c3534a6
+    uses: OxDurgeshxO/.github/.github/workflows/reusable-checks.yml@e70c1e513d3f9f8766245c6a6e81c3a0a152eee0
     with:
       stack: python
       python-version: "3.11"
