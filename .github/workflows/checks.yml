@@ -1,0 +1,17 @@
+name: Shared checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: OxDurgeshxO/.github/.github/workflows/reusable-checks.yml@fbcfdc9e4a936b4696854096fc14316c6c3534a6
+    with:
+      stack: python
+      python-version: "3.11"
