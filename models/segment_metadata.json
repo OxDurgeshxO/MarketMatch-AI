@@ -1,7 +1,7 @@
 {
   "total_customers": 4000,
   "optimal_k": 5,
-  "silhouette_score": 0.5497,
+  "silhouette_score": 0.5073,
   "features": [
     "Recency",
     "Frequency",
