@@ -200,7 +200,7 @@ joblib.dump(feature_cols, os.path.join(MODELS_DIR, "feature_cols.joblib"))
 metadata = {
     "total_customers": len(df),
     "optimal_k": optimal_k,
-    "silhouette_score": round(silhouettes[best_k_idx], 4),
+    "silhouette_score": round(silhouettes[k_range.index(optimal_k)], 4),
     "features": feature_cols,
     "is_rfm": is_rfm,
     "segments": segment_summary.reset_index().to_dict(orient="records")
@@ -230,7 +230,7 @@ plt.close()
 # Chart B: Silhouette Curve
 fig_sil, ax = plt.subplots(figsize=(7, 4))
 ax.plot(k_range, silhouettes, marker="s", color="#10b981", lw=2)
-ax.axvline(optimal_k, color="#ef4444", linestyle="--", label=f"Peak Score = {silhouettes[best_k_idx]:.3f}")
+ax.axvline(optimal_k, color="#ef4444", linestyle="--", label=f"Chosen K = {optimal_k} (score {silhouettes[k_range.index(optimal_k)]:.3f})")
 ax.set_title("Silhouette Score for Different K", fontsize=12, fontweight="bold")
 ax.set_xlabel("Number of Clusters (K)")
 ax.set_ylabel("Silhouette Score")
