@@ -1,7 +1,18 @@
 {
   "total_customers": 4000,
-  "optimal_k": 5,
+  "chosen_k": 5,
   "silhouette_score": 0.5073,
+  "silhouette_by_k": {
+    "2": 0.4704,
+    "3": 0.5497,
+    "4": 0.5463,
+    "5": 0.5073,
+    "6": 0.4957,
+    "7": 0.4476,
+    "8": 0.4271,
+    "9": 0.3975,
+    "10": 0.3899
+  },
   "features": [
     "Recency",
     "Frequency",
@@ -54,5 +65,7 @@
       "Max_Cluster_Confidence": 1.0,
       "Percent_Of_Base": 17.8
     }
-  ]
+  ],
+  "adjusted_rand_index": 0.8955,
+  "personas_recovered": 0.9595
 }

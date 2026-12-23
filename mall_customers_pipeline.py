@@ -1,9 +1,9 @@
 """
-MarketMatch-AI: Enterprise E-Commerce Customer Segmentation & Lookalike Engine (2026 Edition)
-=============================================================================================
+MarketMatch-AI: Customer Segmentation & Lookalike Pipeline
+==========================================================
 An end-to-end unsupervised machine learning pipeline combining RFM feature engineering,
-log-transformation, K-Means cluster optimization, Gaussian Mixture Models (GMM) for soft
-membership, DBSCAN anomaly detection, and Nearest Neighbors lookalike targeting.
+log-transformation, K-Means segments, Gaussian Mixture Models (GMM) for soft
+membership, a DBSCAN check for odd records, and Nearest Neighbors lookalike targeting.
 """
 
 import os
@@ -27,7 +27,7 @@ plt.style.use("seaborn-v0_8-whitegrid" if "seaborn-v0_8-whitegrid" in plt.style.
 from sklearn.cluster import KMeans, DBSCAN
 from sklearn.mixture import GaussianMixture
 from sklearn.preprocessing import StandardScaler
-from sklearn.metrics import silhouette_score, calinski_harabasz_score, davies_bouldin_score
+from sklearn.metrics import adjusted_rand_score, silhouette_score, calinski_harabasz_score, davies_bouldin_score
 from sklearn.neighbors import NearestNeighbors
 import plotly.express as px
 import plotly.graph_objects as go
@@ -105,27 +105,30 @@ for k in k_range:
     davies_scores.append(davies_bouldin_score(X_scaled, labels))
 
 best_k_idx = int(np.argmax(silhouettes))
-optimal_k = 5 if is_rfm else k_range[best_k_idx]
-print(f"[OPTIMAL] Selected K = {optimal_k} (Silhouette = {silhouettes[k_range.index(optimal_k)]:.4f})", flush=True)
+# Five is chosen by hand for the RFM data because it matches five marketing actions.
+# Silhouette alone prefers a smaller K.
+chosen_k = 5 if is_rfm else k_range[best_k_idx]
+print(f"Highest silhouette: K = {k_range[best_k_idx]} ({silhouettes[best_k_idx]:.4f})", flush=True)
+print(f"Chosen K = {chosen_k} (Silhouette = {silhouettes[k_range.index(chosen_k)]:.4f})", flush=True)
 
 # Fit Final Champion K-Means
-kmeans_champion = KMeans(n_clusters=optimal_k, random_state=42, n_init=15)
+kmeans_champion = KMeans(n_clusters=chosen_k, random_state=42, n_init=15)
 df["KMeans_Cluster"] = kmeans_champion.fit_predict(X_scaled)
 
 # 5. GAUSSIAN MIXTURE MODEL (GMM) FOR PROBABILISTIC MEMBERSHIP
 print("\n[4/6] Fitting Gaussian Mixture Model (GMM) for Soft-Clustering...", flush=True)
-gmm = GaussianMixture(n_components=optimal_k, covariance_type="full", random_state=42)
+gmm = GaussianMixture(n_components=chosen_k, covariance_type="full", random_state=42)
 gmm.fit(X_scaled)
 gmm_probs = gmm.predict_proba(X_scaled)
 df["GMM_Cluster"] = gmm.predict(X_scaled)
 df["Max_Cluster_Confidence"] = gmm_probs.max(axis=1).round(3)
 
 # 6. DBSCAN DENSITY CLUSTERING & ANOMALY DETECTION
-print("\n[5/6] Running DBSCAN Spatial Density Outlier Detection...", flush=True)
+print("\n[5/6] Running the DBSCAN odd records check...", flush=True)
 dbscan = DBSCAN(eps=0.8, min_samples=10)
 df["DBSCAN_Cluster"] = dbscan.fit_predict(X_scaled)
 outlier_count = int((df["DBSCAN_Cluster"] == -1).sum())
-print(f"DBSCAN Detected {outlier_count} Anomalous / Whale Customer Profiles ({outlier_count/len(df)*100:.1f}%)", flush=True)
+print(f"DBSCAN flagged {outlier_count} odd records ({outlier_count/len(df)*100:.1f}%)", flush=True)
 
 # 7. BUSINESS PERSONA MAPPING
 print("\n[6/6] Mapping Business Strategy Personas & Exporting Artifacts...", flush=True)
@@ -200,12 +203,20 @@ joblib.dump(feature_cols, os.path.join(MODELS_DIR, "feature_cols.joblib"))
 # Save metadata JSON
 metadata = {
     "total_customers": len(df),
-    "optimal_k": optimal_k,
-    "silhouette_score": round(silhouettes[k_range.index(optimal_k)], 4),
+    "chosen_k": chosen_k,
+    "silhouette_score": round(silhouettes[k_range.index(chosen_k)], 4),
+    "silhouette_by_k": {str(k): round(float(s), 4) for k, s in zip(k_range, silhouettes)},
     "features": feature_cols,
     "is_rfm": is_rfm,
     "segments": segment_summary.reset_index().to_dict(orient="records")
 }
+if "GroundTruthPersona" in df.columns:
+    # The synthetic data records which persona generated each customer, so the segments can be checked.
+    matches = pd.crosstab(df["Customer_Segment"], df["GroundTruthPersona"])
+    metadata["adjusted_rand_index"] = round(adjusted_rand_score(df["GroundTruthPersona"], df["KMeans_Cluster"]), 4)
+    metadata["personas_recovered"] = round(float(matches.max(axis=1).sum() / len(df)), 4)
+    print(f"Adjusted Rand index: {metadata['adjusted_rand_index']}, personas recovered: {metadata['personas_recovered']:.1%}")
+    print(matches.to_string(), flush=True)
 with open(os.path.join(MODELS_DIR, "segment_metadata.json"), "w", encoding="utf-8") as f:
     json.dump(metadata, f, indent=2)
 
@@ -219,7 +230,7 @@ print("\nGenerating Diagnostic Charts & HTML Dashboards...", flush=True)
 # Chart A: Elbow Curve
 fig_elbow, ax = plt.subplots(figsize=(7, 4))
 ax.plot(k_range, inertias, marker="o", color="#3b82f6", lw=2)
-ax.axvline(optimal_k, color="#ef4444", linestyle="--", label=f"Optimal K = {optimal_k}")
+ax.axvline(chosen_k, color="#ef4444", linestyle="--", label=f"Chosen K = {chosen_k}")
 ax.set_title("Elbow Method (Inertia vs Number of Clusters)", fontsize=12, fontweight="bold")
 ax.set_xlabel("Number of Clusters (K)")
 ax.set_ylabel("Inertia")
@@ -231,7 +242,7 @@ plt.close()
 # Chart B: Silhouette Curve
 fig_sil, ax = plt.subplots(figsize=(7, 4))
 ax.plot(k_range, silhouettes, marker="s", color="#10b981", lw=2)
-ax.axvline(optimal_k, color="#ef4444", linestyle="--", label=f"Chosen K = {optimal_k} (score {silhouettes[k_range.index(optimal_k)]:.3f})")
+ax.axvline(chosen_k, color="#ef4444", linestyle="--", label=f"Chosen K = {chosen_k} (score {silhouettes[k_range.index(chosen_k)]:.3f})")
 ax.set_title("Silhouette Score for Different K", fontsize=12, fontweight="bold")
 ax.set_xlabel("Number of Clusters (K)")
 ax.set_ylabel("Silhouette Score")
@@ -243,7 +254,7 @@ plt.close()
 # Chart C: DBSCAN Clusters
 fig_db, ax = plt.subplots(figsize=(8, 5))
 scatter = ax.scatter(X_raw.iloc[:, 0], X_raw.iloc[:, 1], c=df["DBSCAN_Cluster"], cmap="viridis", alpha=0.7, edgecolors="none")
-ax.set_title("DBSCAN Spatial Clusters & Outlier Detection (-1)", fontsize=12, fontweight="bold")
+ax.set_title("DBSCAN Odd Records Check (-1 = odd record)", fontsize=12, fontweight="bold")
 ax.set_xlabel(feature_cols[0])
 ax.set_ylabel(feature_cols[1])
 plt.colorbar(scatter, label="DBSCAN Cluster ID")

@@ -1,4 +1,4 @@
-# ⚡ MarketMatch-AI: Enterprise E-Commerce Customer Analytics & Lookalike Studio
+# ⚡ MarketMatch-AI: Customer Segmentation Studio
 
 [![ML Pipeline CI](https://github.com/OxDurgeshxO/MarketMatch-AI/actions/workflows/ci.yml/badge.svg)](https://github.com/OxDurgeshxO/MarketMatch-AI/actions)
 [![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/)
@@ -12,7 +12,7 @@
 ![RFM Analytics](https://img.shields.io/badge/Domain-RFM%20Analytics-green)
 ![Profiles](https://img.shields.io/badge/Dataset-4%2C000%20Customers-blue)
 
-> **An Enterprise Customer Intelligence & Lookalike Recommendation Platform combining log-scaled RFM feature engineering, K-Means clustering, Gaussian Mixture Models (GMM), DBSCAN anomaly detection, and 1-click audience campaign exporting.**
+> **A Streamlit app that groups customers by how recently, how often and how much they buy, finds similar customers, and estimates whether a campaign would pay for itself. It runs in the browser on synthetic data.**
 
 ---
 
@@ -25,16 +25,26 @@
 
 ---
 
-## 📌 Executive Overview
+## 📌 Overview
 
-Modern retail organizations cannot rely on one-size-fits-all marketing. **MarketMatch-AI** transforms customer purchase histories into targeted audience segments:
-- **RFM Metric Engineering**: Synthesizes transaction recency, purchase frequency, and monetary customer lifetime value into log-standardized behavioral spaces.
-- **Multi-Model Unsupervised Suite**:
-  - **K-Means Clustering**: Automated Elbow inertia and Silhouette score optimization ($K = 5$).
-  - **Gaussian Mixture Models (GMM)**: Soft probabilistic clustering providing exact assignment confidence percentages.
-  - **DBSCAN**: Outlier and anomaly detection for high-spending whales and non-standard profiles.
-- **1-Click Lookalike Campaign Exporter**: Generates custom audience CSVs formatted for Meta Ads, Google Ads Customer Match, and Klaviyo email campaigns.
-- **Segment Financial ROI Simulator**: Models customer cohort size, marketing campaign spend, and preserved Customer Lifetime Value (CLV) to compute net return before budget deployment.
+- **Segments (K-Means)**: groups customers on log-scaled Recency, Frequency and Monetary (RFM) values. You can change the number of segments.
+- **Lookalike finder**: lists the customers closest to one you pick, with the difference in orders and spend.
+- **CSV export**: downloads one segment, or everyone. The built-in data has customer numbers and scores only, with no contact details.
+- **Campaign ROI simulator**: counts only the *extra* sales a campaign brings in, after product cost. It can show a loss. All four inputs are assumptions you set.
+- **Your own data**: upload a CSV with `CustomerID`, `Recency`, `Frequency` and `Monetary` (20 to 5,000 customers).
+- **Diagnostics**: elbow and silhouette charts for the selected dataset, a Gaussian mixture confidence chart, and an odd records check (DBSCAN).
+
+## 📐 Why five segments?
+
+Five was **chosen by hand**, because it matches five different marketing actions. The silhouette score, which measures how well separated the groups are, prefers three:
+
+| K | 2 | 3 | 4 | 5 (used) | 6 | 7 | 8 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Silhouette | 0.470 | **0.550** | 0.546 | 0.507 | 0.496 | 0.448 | 0.427 |
+
+The data is synthetic and records which of five personas generated each customer, so the result can be checked. With K = 5, **96.0%** of customers land in the segment that matches their persona (adjusted Rand index 0.90, where 1 is perfect). The data was built from five groups, so expect weaker results on real customers.
+
+DBSCAN does not create segments here. At the default settings it puts almost everyone in one group and flags 5 of 4,000 customers with few similar neighbours. That is useful for spotting odd records, not for finding big spenders.
 
 ---
 
@@ -52,11 +62,11 @@ Modern retail organizations cannot rely on one-size-fits-all marketing. **Market
                      │
                      ▼
 ┌─────────────────────────────────────────┐
-│       Unsupervised ML Suite             │
-│   • K-Means Cluster Optimization (K=5)  │
-│   • Gaussian Mixture Models (GMM Soft)  │
-│   • DBSCAN Spatial Anomaly Detection    │
-│   • k-NN Euclidean Distance Engine      │
+│       Models                            │
+│   • K-Means Segments (K=5 by hand)      │
+│   • Gaussian Mixture (GMM) Confidence   │
+│   • DBSCAN Odd Records Check            │
+│   • Nearest Neighbours (Lookalikes)     │
 └────────────────────┬────────────────────┘
                      │
                      ▼
@@ -67,11 +77,11 @@ Modern retail organizations cannot rely on one-size-fits-all marketing. **Market
                      │
                      ▼
 ┌─────────────────────────────────────────────────────────────┐
-│                 Streamlit Enterprise Studio                 │
-│  [1] 3D Interactive Plotly Cluster Visualizer               │
-│  [2] Lookalike Profiler & 1-Click Audience CSV Exporter     │
-│  [3] Segment Revenue Share & Marketing ROI Simulator        │
-│  [4] Quantitative Diagnostics (Elbow, Silhouette, GMM BIC)  │
+│                        Streamlit App                        │
+│  [1] Interactive 3D Segment Chart                           │
+│  [2] Lookalike Finder & Segment CSV Export                  │
+│  [3] Revenue Share & Campaign ROI Simulator                 │
+│  [4] Diagnostics (Elbow, Silhouette, GMM, Odd Records)      │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -127,7 +137,7 @@ MarketMatch-AI/
 ├── data/
 │   ├── ecommerce_rfm_customers.csv       # 4,000-record e-commerce dataset
 │   └── mall_customers_legacy.csv         # Cleaned legacy 200-row benchmark
-├── app.py                                # Streamlit Enterprise Cockpit (4 Tabs)
+├── app.py                                # Streamlit app (4 tabs)
 ├── mall_customers_pipeline.py            # Complete unsupervised ML pipeline
 ├── models/
 │   ├── kmeans_rfm_pipeline.joblib        # Fitted K-Means model
@@ -140,8 +150,9 @@ MarketMatch-AI/
 │   ├── RFM_Customer_Segments_3D.png      # 3D cluster visualization
 │   ├── Elbow_Method.png                  # Inertia curve
 │   ├── Silhouette_Score.png              # Silhouette coefficient curve
-│   ├── DBSCAN_Clusters.png               # Spatial density clusters
+│   ├── DBSCAN_Clusters.png               # Odd records check
 │   └── Ecommerce_Customers_Segmented.csv # Fully labeled dataset export
+├── index.html                            # Runs app.py in the browser (Cloudflare site)
 ├── requirements.txt                      # Project dependencies
 └── README.md                             # Documentation
 ```
@@ -165,17 +176,3 @@ Both bundled CSVs are synthetic demonstration datasets intended for educational,
 **Durgesh**  
 GitHub: [@OxDurgeshxO](https://github.com/OxDurgeshxO)
 
-
-## 🧠 Machine Learning Pipeline Architecture
-
-```mermaid
-flowchart TD
-    Data["Raw Transactional E-Commerce Data"] --> RFM["RFM Feature Engineering (Recency, Frequency, Monetary)"]
-    RFM --> Scale["StandardScaler & PCA Dimensionality Reduction"]
-    Scale --> KM["K-Means Clustering (Centroid-based Segments)"]
-    Scale --> DB["DBSCAN Clustering (Density-based Outliers)"]
-    KM --> Val["Silhouette & Davies-Bouldin Metric Validation"]
-    DB --> Val
-    Val --> Rec["Nearest Neighbors Lookalike Recommendation Engine"]
-    Rec --> UI["Interactive Streamlit 3D Analytics Dashboard"]
-```
