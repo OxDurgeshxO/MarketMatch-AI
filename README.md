@@ -56,7 +56,7 @@ Modern retail organizations cannot rely on one-size-fits-all marketing. **Market
 │   • K-Means Cluster Optimization (K=5)  │
 │   • Gaussian Mixture Models (GMM Soft)  │
 │   • DBSCAN Spatial Anomaly Detection    │
-│   • k-NN Cosine Similarity Engine       │
+│   • k-NN Euclidean Distance Engine      │
 └────────────────────┬────────────────────┘
                      │
                      ▼

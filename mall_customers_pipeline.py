@@ -184,7 +184,8 @@ X_rec = df[nn_features].copy()
 scaler_rec = StandardScaler()
 X_rec_scaled = scaler_rec.fit_transform(np.log1p(X_rec[feature_cols]))
 
-nn_model = NearestNeighbors(n_neighbors=10, metric="cosine")
+# Euclidean, not cosine: cosine ignores size, so a small and a large spender looked identical.
+nn_model = NearestNeighbors(n_neighbors=10, metric="euclidean")
 nn_model.fit(X_rec_scaled)
 
 # 9. SERIALIZE PRODUCTION ARTIFACTS
