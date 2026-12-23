@@ -198,7 +198,8 @@ else:
     df["Customer_Segment"] = df["Cluster_ID"].apply(lambda x: f"Segment #{x + 1}")
 
 # k-NN Lookalike Engine
-nn_model = NearestNeighbors(n_neighbors=10, metric="cosine")
+# Euclidean, not cosine: cosine ignores size, so a small and a large spender looked identical.
+nn_model = NearestNeighbors(n_neighbors=10, metric="euclidean")
 nn_model.fit(X_scaled)
 
 # -----------------------------------------------------------------------------
@@ -323,7 +324,7 @@ with tab1:
 # -----------------------------------------------------------------------------
 with tab2:
     st.subheader("Customer Lookalike Recommendation & Export Engine")
-    st.write("Target lookalike customer cohorts based on multi-dimensional cosine profile similarity.")
+    st.write("Finds the customers closest to the one you select, nearest first. The difference columns show how each match compares with that customer.")
     
     col_rec1, col_rec2 = st.columns([1, 1.6])
     
@@ -333,12 +334,15 @@ with tab2:
         num_recs = st.slider("Number of Lookalikes to Retrieve", min_value=3, max_value=15, value=5)
         
         target_idx = df[df["CustomerID"] == selected_id].index[0]
-        distances, indices = nn_model.kneighbors([X_scaled[target_idx]], n_neighbors=num_recs + 1)
+        _, indices = nn_model.kneighbors([X_scaled[target_idx]], n_neighbors=num_recs + 1)
         
-        # Calculate similarity percentage
-        sim_scores = (1 - distances[0][1:]) * 100
-        recs_df = df.iloc[indices[0][1:]][["CustomerID", "Customer_Segment"] + features].copy()
-        recs_df["Similarity_Match"] = [f"{s:.1f}%" for s in sim_scores]
+        # Drop the selected customer by index: an exact duplicate can be listed before it.
+        match_idx = [i for i in indices[0] if i != target_idx][:num_recs]
+        recs_df = df.iloc[match_idx][["CustomerID", "Customer_Segment"] + features].copy()
+        diff_labels = {"Frequency": "Orders difference", "Monetary": "Spend difference ($)"} if is_rfm else {f: f"{f} difference" for f in features}
+        for feature, label in diff_labels.items():
+            recs_df[label] = (recs_df[feature] - df.loc[target_idx, feature]).round(2)
+        recs_df = recs_df[["CustomerID", *diff_labels.values(), "Customer_Segment"] + features]
         
         st.markdown("##### 📁 Export Custom Audience for Ad Platforms")
         export_segment = st.selectbox("Select Segment to Export:", ["All Customers"] + df["Customer_Segment"].unique().tolist())
@@ -363,7 +367,10 @@ with tab2:
         **Benchmark Customer:** `#{target_row['CustomerID']}` | **Segment:** `{target_row['Customer_Segment']}`  
         *Recency:* {target_row['Recency'] if is_rfm else 'N/A'} days | *Frequency:* {target_row['Frequency'] if is_rfm else 'N/A'} orders | *Monetary:* ${target_row['Monetary'] if is_rfm else target_row.get('Income', 'N/A'):,.2f}
         """)
-        st.dataframe(recs_df, width="stretch", hide_index=True)
+        st.dataframe(
+            recs_df, width="stretch", hide_index=True,
+            column_config={label: st.column_config.NumberColumn(format="%+.0f") for label in diff_labels.values()}
+        )
         
         # Radar chart of target vs lookalike mean
         st.markdown("##### Profile Attribute Comparison")
