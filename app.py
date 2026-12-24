@@ -1,24 +1,20 @@
 """
-MarketMatch-AI: Enterprise E-Commerce Customer Analytics & Lookalike Studio (2026 Edition)
-==========================================================================================
-Interactive Dark-Mode Streamlit Studio featuring 3D Plotly Customer Segmentation,
-GMM Probabilistic Soft-Clustering, k-NN Lookalike Audience Generator, and Marketing ROI Simulator.
+MarketMatch-AI: Customer Segmentation Studio
+============================================
+Streamlit app: K-Means customer segments, a lookalike finder, CSV export of a segment,
+a campaign ROI simulator and live clustering diagnostics.
 """
 
 import os
-import sys
-import json
 import numpy as np
 import pandas as pd
 import streamlit as st
 import plotly.express as px
-import plotly.graph_objects as go
-import joblib
 
 from sklearn.cluster import KMeans, DBSCAN
 from sklearn.mixture import GaussianMixture
 from sklearn.preprocessing import StandardScaler
-from sklearn.metrics import silhouette_score
+from sklearn.metrics import adjusted_rand_score, silhouette_score
 from sklearn.neighbors import NearestNeighbors
 
 # -----------------------------------------------------------------------------
@@ -111,6 +107,50 @@ def load_legacy_data():
         return df
     return None
 
+RFM_FEATURES = ["Recency", "Frequency", "Monetary"]
+REQUIRED_COLUMNS = ["CustomerID"] + RFM_FEATURES
+MIN_ROWS = 20
+MAX_ROWS = 5000  # ponytail: silhouette and DBSCAN compare every pair of rows; sample them to go higher
+
+def read_customer_file(file):
+    """Return (customers, rows skipped, error message) for an uploaded CSV."""
+    try:
+        data = pd.read_csv(file)
+    except (pd.errors.ParserError, pd.errors.EmptyDataError, UnicodeDecodeError):
+        return None, 0, "This file could not be read as a CSV. Save it as a CSV with UTF-8 encoding and try again."
+
+    data.columns = data.columns.astype(str).str.strip()
+    missing = [c for c in REQUIRED_COLUMNS if c not in data.columns]
+    if missing:
+        return None, 0, f"This file is missing {len(missing)} required column(s): {', '.join(missing)}."
+
+    data[RFM_FEATURES] = data[RFM_FEATURES].apply(pd.to_numeric, errors="coerce").replace([np.inf, -np.inf], np.nan)
+    usable = data["CustomerID"].notna() & (data[RFM_FEATURES] >= 0).all(axis=1)
+    skipped = int((~usable).sum())
+    data = data[usable].reset_index(drop=True)
+    if len(data) < MIN_ROWS or len(data[RFM_FEATURES].drop_duplicates()) < MIN_ROWS:
+        return None, skipped, (
+            f"This file has too few usable customers ({len(data)}). It needs at least {MIN_ROWS} rows with different values, "
+            "and Recency, Frequency and Monetary must be numbers of 0 or more."
+        )
+    if len(data) > MAX_ROWS:
+        return None, skipped, f"This file has {len(data):,} customers. The app can handle up to {MAX_ROWS:,}."
+
+    data["AOV"] = (data["Monetary"] / data["Frequency"].where(data["Frequency"] > 0)).round(2)
+    return data, skipped, None
+
+@st.cache_data
+def score_each_k(X, true_groups=None):
+    """K-Means inertia and silhouette for every K on the slider, plus agreement with known groups if there are any."""
+    rows = []
+    for k in range(2, 9):
+        model = KMeans(n_clusters=k, random_state=42, n_init=10).fit(X)
+        row = {"K": k, "Inertia": model.inertia_, "Silhouette": silhouette_score(X, model.labels_)}
+        if true_groups is not None:
+            row["Agreement with true personas"] = adjusted_rand_score(true_groups, model.labels_)
+        rows.append(row)
+    return pd.DataFrame(rows)
+
 # Sidebar Dataset Selection
 st.sidebar.title("⚡ MarketMatch-AI")
 st.sidebar.markdown("---")
@@ -129,15 +169,23 @@ elif dataset_mode == "Classic Mall Benchmark (200 Customers)":
     is_rfm = False
     features = ["Income", "Score"]
 else:
+    is_rfm = True
+    features = RFM_FEATURES
     uploaded = st.sidebar.file_uploader("Upload CSV Dataset", type=["csv"])
-    if uploaded:
-        raw_df = pd.read_csv(uploaded)
-        is_rfm = "Recency" in raw_df.columns and "Frequency" in raw_df.columns and "Monetary" in raw_df.columns
-        features = ["Recency", "Frequency", "Monetary"] if is_rfm else [c for c in raw_df.select_dtypes(include=[np.number]).columns if c != "CustomerID"][:3]
-    else:
-        raw_df = load_rfm_data()
-        is_rfm = True
-        features = ["Recency", "Frequency", "Monetary"]
+    raw_df, skipped_rows, upload_error = read_customer_file(uploaded) if uploaded else (None, 0, None)
+    if raw_df is None:
+        if upload_error:
+            st.error(upload_error)
+        st.info(
+            "**Upload a CSV in the sidebar.** It needs these columns: `CustomerID`, `Recency` (days since the last order), "
+            "`Frequency` (number of orders) and `Monetary` (total spend)."
+        )
+        sample = load_rfm_data()
+        if sample is not None:
+            st.download_button("Download a sample file", sample[REQUIRED_COLUMNS].head(200).to_csv(index=False), "marketmatch_sample.csv", "text/csv")
+        st.stop()
+    if skipped_rows:
+        st.warning(f"Skipped {skipped_rows:,} row(s) with a blank, negative or non-numeric value.")
 
 if raw_df is None:
     st.error("Dataset not found. Please ensure data/ directory contains customer records.")
@@ -148,8 +196,8 @@ df = raw_df.copy()
 # Sidebar Hyperparameters
 st.sidebar.markdown("### ⚙️ Cluster Hyperparameters")
 n_clusters = st.sidebar.slider("Number of Segments (K)", min_value=2, max_value=8, value=5)
-eps = st.sidebar.slider("DBSCAN Epsilon (Radius)", min_value=0.2, max_value=2.0, value=0.8, step=0.1)
-min_samples = st.sidebar.slider("DBSCAN Min Density", min_value=3, max_value=20, value=10)
+eps = st.sidebar.slider("Odd Records Check: Radius (DBSCAN)", min_value=0.2, max_value=2.0, value=0.8, step=0.1)
+min_samples = st.sidebar.slider("Odd Records Check: Minimum Neighbours", min_value=3, max_value=20, value=10)
 
 # -----------------------------------------------------------------------------
 # 3. PREPROCESSING & MODELING
@@ -171,7 +219,7 @@ gmm_probs = gmm.predict_proba(X_scaled)
 df["GMM_Cluster"] = gmm.predict(X_scaled)
 df["Confidence"] = gmm_probs.max(axis=1).round(3)
 
-# DBSCAN Anomaly Detection
+# DBSCAN is only used to flag records that have few similar neighbours
 dbscan = DBSCAN(eps=eps, min_samples=min_samples)
 df["DBSCAN_Cluster"] = dbscan.fit_predict(X_scaled)
 outliers_count = int((df["DBSCAN_Cluster"] == -1).sum())
@@ -197,6 +245,14 @@ if is_rfm and n_clusters == 5:
 else:
     df["Customer_Segment"] = df["Cluster_ID"].apply(lambda x: f"Segment #{x + 1}")
 
+SEGMENT_ADVICE = {
+    "👑 Champions (Whales)": (st.info, "VIP Concierge access, early preview of new collections, and referral bonuses."),
+    "⭐ Loyal Regulars": (st.success, "Loyalty rewards program, bundle upsells, and subscription membership perks."),
+    "🌱 Potential Loyalists": (st.warning, "Welcome incentives, product onboarding guides, and free shipping promos."),
+    "⚠️ At-Risk Customers": (st.error, "Automated win-back email sequence, limited-time reactivation discount coupon."),
+    "💤 Hibernating / Lost": (st.caption, "Low-cost re-engagement survey and clearance sale notifications."),
+}
+
 # k-NN Lookalike Engine
 # Euclidean, not cosine: cosine ignores size, so a small and a large spender looked identical.
 nn_model = NearestNeighbors(n_neighbors=10, metric="euclidean")
@@ -208,13 +264,10 @@ nn_model.fit(X_scaled)
 st.markdown("""
 <div class="hero-box">
     <div style="margin-bottom: 8px;">
-        <span class="badge-pill">🚀 ENTERPRISE ANALYTICS</span>
-        <span class="badge-pill">🎯 RFM LOG-SCALED</span>
-        <span class="badge-pill">🌌 3D PLOTLY ENGINE</span>
-        <span class="badge-pill">🤖 GMM SOFT CLUSTERING</span>
+        <span class="badge-pill">DEMO ON SYNTHETIC DATA</span>
     </div>
     <div class="hero-title">⚡ MarketMatch-AI: Customer Segmentation Studio</div>
-    <div class="hero-subtitle">Unsupervised Machine Learning & Lookalike Audience Intelligence for Retail Marketers</div>
+    <div class="hero-subtitle">Group customers by how recently, how often and how much they buy, then find similar ones</div>
 </div>
 """, unsafe_allow_html=True)
 
@@ -245,7 +298,7 @@ with kpi4:
     st.markdown(f"""
     <div class="metric-card">
         <div class="metric-val" style="color: #f87171;">{outliers_count} ({outliers_count/len(df)*100:.1f}%)</div>
-        <div class="metric-lbl">DBSCAN Outliers</div>
+        <div class="metric-lbl">Odd Records</div>
     </div>
     """, unsafe_allow_html=True)
 
@@ -308,22 +361,17 @@ with tab1:
         
         st.markdown("##### 💡 Strategic Marketing Recommendations")
         for seg in summary_table.index:
-            if "Champions" in seg:
-                st.info(f"**{seg}:** VIP Concierge access, early preview of new collections, and referral bonuses.")
-            elif "Loyal" in seg:
-                st.success(f"**{seg}:** Loyalty rewards program, bundle upsells, and subscription membership perks.")
-            elif "Potential" in seg:
-                st.warning(f"**{seg}:** Welcome incentives, product onboarding guides, and free shipping promos.")
-            elif "At-Risk" in seg:
-                st.error(f"**{seg}:** Automated win-back email sequence, limited-time reactivation discount coupon.")
-            elif "Hibernating" in seg:
-                st.caption(f"**{seg}:** Low-cost re-engagement survey and clearance sale notifications.")
+            if seg in SEGMENT_ADVICE:
+                show, advice = SEGMENT_ADVICE[seg]
+                show(f"**{seg}:** {advice}")
+        if not summary_table.index.isin(SEGMENT_ADVICE).any():
+            st.caption("Recommendations are written for the five customer segments, so they only appear for order data with K = 5.")
 
 # -----------------------------------------------------------------------------
 # TAB 2: LOOKALIKE AUDIENCE MATCHER & EXPORTER
 # -----------------------------------------------------------------------------
 with tab2:
-    st.subheader("Customer Lookalike Recommendation & Export Engine")
+    st.subheader("Lookalike Finder & Segment Export")
     st.write("Finds the customers closest to the one you select, nearest first. The difference columns show how each match compares with that customer.")
     
     col_rec1, col_rec2 = st.columns([1, 1.6])
@@ -344,7 +392,9 @@ with tab2:
             recs_df[label] = (recs_df[feature] - df.loc[target_idx, feature]).round(2)
         recs_df = recs_df[["CustomerID", *diff_labels.values(), "Customer_Segment"] + features]
         
-        st.markdown("##### 📁 Export Custom Audience for Ad Platforms")
+        st.markdown("##### 📁 Export a Segment as CSV")
+        if dataset_mode != "Custom CSV Upload":
+            st.caption("Contains customer numbers and scores only. There are no emails or phone numbers, so ad platforms cannot match it directly.")
         export_segment = st.selectbox("Select Segment to Export:", ["All Customers"] + df["Customer_Segment"].unique().tolist())
         
         if export_segment == "All Customers":
@@ -354,7 +404,7 @@ with tab2:
             
         csv_data = export_df.to_csv(index=False).encode('utf-8')
         st.download_button(
-            label=f"📥 Download '{export_segment}' Audience CSV ({len(export_df):,} users)",
+            label=f"📥 Download '{export_segment}' CSV ({len(export_df):,} customers)",
             data=csv_data,
             file_name=f"marketmatch_audience_{export_segment.replace(' ', '_').lower()}.csv",
             mime="text/csv",
@@ -386,7 +436,7 @@ with tab2:
 # -------------------------------------------------------------
 with tab3:
     st.subheader("Segment Revenue Contribution & Marketing ROI Simulator")
-    st.write("Model the economic revenue contribution and projected profit from targeted segment marketing.")
+    st.write("See where revenue comes from, and estimate whether a campaign would pay for itself.")
     
     col_fin1, col_fin2 = st.columns([1, 1.2])
     
@@ -405,57 +455,80 @@ with tab3:
             
     with col_fin2:
         st.markdown("##### 📈 Campaign ROI Simulator")
-        target_campaign_seg = st.selectbox("Target Campaign Segment:", df["Customer_Segment"].unique().tolist())
-        target_cohort_size = len(df[df["Customer_Segment"] == target_campaign_seg])
-        
-        col_s1, col_s2 = st.columns(2)
-        with col_s1:
-            offer_cost = st.slider("Cost per Outreach / Offer ($)", min_value=5, max_value=150, value=25)
-        with col_s2:
-            conversion_rate = st.slider("Expected Conversion / Winback (%)", min_value=2, max_value=40, value=15)
+        if not is_rfm:
+            st.info("This dataset has no spending in dollars, so a campaign return cannot be calculated. Choose the e-commerce dataset.")
+        else:
+            target_campaign_seg = st.selectbox("Target Campaign Segment:", df["Customer_Segment"].unique().tolist())
+            segment_spend = df.loc[df["Customer_Segment"] == target_campaign_seg, "Monetary"]
             
-        avg_spend_seg = df[df["Customer_Segment"] == target_campaign_seg]["Monetary"].mean() if is_rfm else 500.0
-        
-        campaign_cost = target_cohort_size * offer_cost
-        converted_users = int(target_cohort_size * (conversion_rate / 100.0))
-        gross_return = converted_users * avg_spend_seg
-        net_profit = gross_return - campaign_cost
-        roi_ratio = (net_profit / campaign_cost) * 100 if campaign_cost > 0 else 0
-        
-        st.markdown(f"""
-        - **Target Cohort:** {target_cohort_size:,} customers
-        - **Total Campaign Budget:** `${campaign_cost:,.0f}`
-        - **Converted / Saved Customers:** `{converted_users:,}` customers
-        - **Gross Revenue Preserved:** `${gross_return:,.0f}`
-        - **Net Incremental Profit:** `<span style="color:#10b981; font-weight:bold;">${net_profit:,.0f}</span>`
-        - **Projected Campaign ROI:** `<span style="color:#38bdf8; font-weight:bold;">{roi_ratio:,.0f}%</span>`
-        """, unsafe_allow_html=True)
+            col_s1, col_s2 = st.columns(2)
+            with col_s1:
+                offer_cost = st.slider("Cost per Customer Contacted ($)", min_value=5, max_value=150, value=25)
+                extra_spend = st.slider("Extra Spend per Converted Customer (%)", min_value=1, max_value=100, value=10, help="How much more a converted customer spends than they already do.")
+            with col_s2:
+                conversion_rate = st.slider("Expected Conversion (%)", min_value=2, max_value=40, value=15)
+                margin = st.slider("Profit Margin (%)", min_value=5, max_value=90, value=40, help="Share of the extra sales left after the cost of the products.")
+                
+            campaign_cost = len(segment_spend) * offer_cost
+            converted_users = int(len(segment_spend) * conversion_rate / 100)
+            # Spend these customers already make is not a gain, so only the extra part counts.
+            extra_sales = converted_users * segment_spend.mean() * extra_spend / 100
+            net_profit = extra_sales * margin / 100 - campaign_cost
+            
+            col_r1, col_r2 = st.columns(2)
+            col_r1.metric("Net Profit or Loss", f"-${-net_profit:,.0f}" if net_profit < 0 else f"${net_profit:,.0f}")
+            col_r2.metric("Campaign ROI", f"{net_profit / campaign_cost:.0%}")
+            col_r1.metric("Campaign Cost", f"${campaign_cost:,.0f}")
+            col_r2.metric("Extra Sales", f"${extra_sales:,.0f}")
+            st.caption(
+                f"{converted_users:,} of {len(segment_spend):,} customers convert, and each spends {extra_spend}% more than the segment average "
+                f"of {segment_spend.mean():,.0f} dollars. The four sliders are assumptions, not measured results."
+            )
 
 # -------------------------------------------------------------
 # TAB 4: OPTIMIZATION DIAGNOSTICS
 # -------------------------------------------------------------
 with tab4:
-    st.subheader("Clustering Diagnostics & Statistical Validation")
-    st.write("Quantitative model validation metrics across K-Means, GMM, and DBSCAN algorithms.")
+    st.subheader("Clustering Diagnostics")
+    # Slow in the browser version, so it runs last: the other tabs are already usable by then.
+    with st.spinner("Scoring every number of segments..."):
+        k_scores = score_each_k(X_scaled, df["GroundTruthPersona"] if "GroundTruthPersona" in df.columns else None)
+    best = k_scores.loc[k_scores["Silhouette"].idxmax()]
+    st.write(
+        f"These charts are calculated from the selected dataset. Silhouette measures how well separated the segments are (higher is better). "
+        f"It is highest at **K = {best['K']:.0f}** ({best['Silhouette']:.3f}). You are using **K = {n_clusters}** ({sil_score:.3f})."
+    )
+    if is_rfm:
+        st.write("The default of five segments was chosen by hand, because it matches five different marketing actions. It is not the silhouette winner on the e-commerce data.")
     
     col_d1, col_d2 = st.columns(2)
-    with col_d1:
-        if os.path.exists(os.path.join("outputs", "Elbow_Method.png")):
-            st.image(os.path.join("outputs", "Elbow_Method.png"), caption="Elbow Curve: Inertia vs Number of Clusters", width="stretch")
-    with col_d2:
-        if os.path.exists(os.path.join("outputs", "Silhouette_Score.png")):
-            st.image(os.path.join("outputs", "Silhouette_Score.png"), caption="Silhouette Coefficient Peak Validation", width="stretch")
+    for column, score, title in [(col_d1, "Inertia", "Elbow Curve: Inertia by K"), (col_d2, "Silhouette", "Silhouette Score by K")]:
+        fig_k = px.line(k_scores, x="K", y=score, markers=True, title=title, template="plotly_dark", color_discrete_sequence=["#38bdf8"], height=320)
+        fig_k.add_vline(x=n_clusters, line_dash="dash", line_color="#f87171", annotation_text=f"Chosen K = {n_clusters}")
+        column.plotly_chart(fig_k, width="stretch")
+    
+    st.dataframe(
+        k_scores, width="stretch", hide_index=True,
+        column_config={c: st.column_config.NumberColumn(format="%.3f") for c in k_scores.columns.drop(["K", "Inertia"])}
+        | {"Inertia": st.column_config.NumberColumn(format="%.0f")}
+    )
+    if "GroundTruthPersona" in df.columns:
+        st.caption(
+            "This synthetic dataset was generated from five personas, so the segments can be checked against them. "
+            "Agreement is the adjusted Rand index: 1 is a perfect match, 0 is no better than chance."
+        )
             
     st.markdown("---")
     col_d3, col_d4 = st.columns(2)
     with col_d3:
-        if os.path.exists(os.path.join("outputs", "DBSCAN_Clusters.png")):
-            st.image(os.path.join("outputs", "DBSCAN_Clusters.png"), caption="DBSCAN Density Distribution & Outlier Identification (-1)", width="stretch")
+        st.markdown("##### 🔎 Odd Records Check (DBSCAN)")
+        st.caption("Customers with few similar neighbours at the sidebar settings. Worth a look for data errors. This is not a list of big spenders.")
+        st.dataframe(df.loc[df["DBSCAN_Cluster"] == -1, ["CustomerID"] + features + ["Customer_Segment"]], width="stretch", hide_index=True)
     with col_d4:
-        st.markdown("##### 🔬 GMM Soft-Clustering Confidence")
-        st.caption("Distribution of model confidence across probabilistic assignments.")
-        fig_hist = px.histogram(df, x="Confidence", nbins=20, title="GMM Posterior Assignment Confidence Distribution", template="plotly_dark", color_discrete_sequence=["#38bdf8"])
+        st.markdown("##### 🔬 Gaussian Mixture Confidence")
+        st.caption("A second model (GMM) groups the same customers in its own way. This shows how sure it is about its own groups, not about the K-Means segments above.")
+        fig_hist = px.histogram(df, x="Confidence", nbins=20, title="GMM Confidence by Customer", template="plotly_dark", color_discrete_sequence=["#38bdf8"])
         st.plotly_chart(fig_hist, width="stretch")
 
 st.markdown("---")
-st.caption("⚡ MarketMatch-AI | Enterprise E-Commerce Customer Analytics Platform | Powered by Scikit-Learn & Plotly")
+st.caption("⚡ MarketMatch-AI | Built with scikit-learn, Plotly and Streamlit")
