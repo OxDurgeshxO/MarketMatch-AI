@@ -1,6 +1,6 @@
 # Pinned to the set CI installed and passed with (Python 3.11, run on ddf2c02),
 # so a Streamlit Cloud wake can't pull in an untested release.
-streamlit==1.68.0
+streamlit==1.69.0
 pandas==3.1.2
 numpy==2.4.6
 scikit-learn==1.9.1
