@@ -2,7 +2,7 @@
 # so a Streamlit Cloud wake can't pull in an untested release.
 streamlit==1.68.0
 pandas==3.1.2
-numpy==2.4.6
+numpy==2.6.0
 scikit-learn==1.9.1
 plotly==7.2.0
 matplotlib==3.11.2
